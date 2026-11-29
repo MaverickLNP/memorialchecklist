@@ -407,18 +407,23 @@
       </div>
 
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
             <h2 class="text-sm sm:text-base font-bold text-white">
               Mensagem para WhatsApp da Diretoria
             </h2>
           </div>
-          <span id="autoHistoryBadge"
-            class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 flex items-center gap-1.5 shrink-0">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            Histórico Automático
-          </span>
+          <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 shrink-0" role="group" aria-label="Formato da mensagem">
+            <button id="btnWaModeComplete" type="button"
+              class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition">
+              Completa
+            </button>
+            <button id="btnWaModeShort" type="button"
+              class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
+              Resumida
+            </button>
+          </div>
         </div>
 
         <!-- Banner automático no último domingo de cada mês -->
@@ -2313,6 +2318,7 @@
     let currentState = createDefaultCurrentState();
     let historyState = [];
     let trendChartInstance = null;
+    let whatsappReportMode = localStorage.getItem('memorial_wa_report_mode_v1') || 'complete';
 
     function getCurrentBrasiliaTimestamp() {
       const now = new Date();
@@ -3067,13 +3073,44 @@
       }).join('');
     }
 
+    function getDynamicGreeting() {
+      const hourStr = new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        hour: '2-digit',
+        hour12: false
+      }).format(new Date());
+      const hour = Number(hourStr);
+      if (hour >= 5 && hour < 12) return 'Bom dia';
+      if (hour >= 12 && hour < 18) return 'Boa tarde';
+      return 'Boa noite';
+    }
+
+    function setWhatsAppReportMode(mode) {
+      whatsappReportMode = mode === 'short' ? 'short' : 'complete';
+      localStorage.setItem('memorial_wa_report_mode_v1', whatsappReportMode);
+
+      const btnComplete = document.getElementById('btnWaModeComplete');
+      const btnShort = document.getElementById('btnWaModeShort');
+      if (btnComplete && btnShort) {
+        if (whatsappReportMode === 'short') {
+          btnShort.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
+          btnComplete.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+        } else {
+          btnComplete.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
+          btnShort.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+        }
+      }
+      updateSummaryAndPreview();
+    }
+
     function buildWhatsAppMessage() {
       const entries = getOrderedWeekEntries();
       const period = getActivePeriodString();
       const total = entries.reduce((acc, item) => acc + (Number(item.visitors) || 0), 0);
+      const greeting = getDynamicGreeting();
 
       const lines = [
-        `Boa tarde, pessoal! Segue o balanço de visitação do Memorial às Vítimas do Holocausto referente ao período de *${period}*:\n`
+        `${greeting}, pessoal! Segue o balanço de visitação do Memorial às Vítimas do Holocausto referente ao período de *${period}*:\n`
       ];
 
       const notesList = [];
@@ -3082,11 +3119,15 @@
         const count = Number(entry.visitors) || 0;
         const labelVisitantes = count === 1 ? '1 visitante' : `${count} visitantes`;
         const obsClean = (entry.obs || '').trim();
-        const obsInline = obsClean ? ` _(${obsClean})_` : '';
         const dateShort = formatDDMM(entry.dateObj);
         const extraTag = entry.type === 'sporadic' ? ' _(Visita esporádica)_' : '';
 
-        lines.push(`• *${entry.dayName} (${dateShort}):* ${labelVisitantes}${extraTag}${obsInline}`);
+        if (whatsappReportMode === 'short') {
+          lines.push(`• *${entry.dayName} (${dateShort}):* ${labelVisitantes}${extraTag}`);
+        } else {
+          const obsInline = obsClean ? ` _(${obsClean})_` : '';
+          lines.push(`• *${entry.dayName} (${dateShort}):* ${labelVisitantes}${extraTag}${obsInline}`);
+        }
 
         if (obsClean) {
           notesList.push(`${entry.dayName} (${dateShort}): ${obsClean}`);
@@ -3097,7 +3138,11 @@
       lines.push(`\n*Total do período:* ${totalLabel}`);
 
       if (notesList.length > 0) {
-        lines.push(`\n_Observação:_ ${notesList.join(' | ')}`);
+        if (whatsappReportMode === 'short') {
+          lines.push(`\n_Observações:_\n${notesList.map(n => `- ${n}`).join('\n')}`);
+        } else {
+          lines.push(`\n_Observação:_ ${notesList.join(' | ')}`);
+        }
       }
 
       return lines.join('\n');
@@ -4414,6 +4459,8 @@
         }
       });
 
+      document.getElementById('btnWaModeComplete')?.addEventListener('click', () => setWhatsAppReportMode('complete'));
+      document.getElementById('btnWaModeShort')?.addEventListener('click', () => setWhatsAppReportMode('short'));
       document.getElementById('btnCopyMessage').addEventListener('click', copyWhatsAppMessage);
       document.getElementById('btnMonthlyReport').addEventListener('click', generateMonthlyReport);
 
@@ -4652,6 +4699,7 @@
       startLiveClock();
       checkForApkUpdate();
       initEvents();
+      setWhatsAppReportMode(whatsappReportMode);
 
       if (isFirebaseConfigured && fbAuth && fbDb) {
         // Se abrir o APK/site 100% sem internet e já houver sessão válida no aparelho, entra direto no modo offline
