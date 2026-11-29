@@ -416,12 +416,12 @@
           </div>
           <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 shrink-0" role="group" aria-label="Formato da mensagem">
             <button id="btnWaModeComplete" type="button"
-              class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition">
+              class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition">
               Completa
             </button>
             <button id="btnWaModeShort" type="button"
-              class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
-              Resumida
+              class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
+              Reduzida
             </button>
           </div>
         </div>
@@ -3093,11 +3093,11 @@
       const btnShort = document.getElementById('btnWaModeShort');
       if (btnComplete && btnShort) {
         if (whatsappReportMode === 'short') {
-          btnShort.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
-          btnComplete.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+          btnShort.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition';
+          btnComplete.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
         } else {
-          btnComplete.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
-          btnShort.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+          btnComplete.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition';
+          btnShort.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
         }
       }
       updateSummaryAndPreview();
@@ -3122,27 +3122,18 @@
         const dateShort = formatDDMM(entry.dateObj);
         const extraTag = entry.type === 'sporadic' ? ' _(Visita esporádica)_' : '';
 
-        if (whatsappReportMode === 'short') {
-          lines.push(`• *${entry.dayName} (${dateShort}):* ${labelVisitantes}${extraTag}`);
-        } else {
-          const obsInline = obsClean ? ` _(${obsClean})_` : '';
-          lines.push(`• *${entry.dayName} (${dateShort}):* ${labelVisitantes}${extraTag}${obsInline}`);
-        }
+        lines.push(`• *${entry.dayName} (${dateShort}):* ${labelVisitantes}${extraTag}`);
 
         if (obsClean) {
-          notesList.push(`${entry.dayName} (${dateShort}): ${obsClean}`);
+          notesList.push(`• ${entry.dayName} (${dateShort}): ${obsClean}`);
         }
       });
 
       const totalLabel = total === 1 ? '1 visitante' : `${total} visitantes`;
       lines.push(`\n*Total do período:* ${totalLabel}`);
 
-      if (notesList.length > 0) {
-        if (whatsappReportMode === 'short') {
-          lines.push(`\n_Observações:_\n${notesList.map(n => `- ${n}`).join('\n')}`);
-        } else {
-          lines.push(`\n_Observação:_ ${notesList.join(' | ')}`);
-        }
+      if (whatsappReportMode === 'complete' && notesList.length > 0) {
+        lines.push(`\n_Observações:_\n${notesList.join('\n')}`);
       }
 
       return lines.join('\n');
