@@ -43,7 +43,7 @@ jobs:
           cp index.html www/index.html
           cp -r js www/js
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets @capacitor/app @capacitor/filesystem @capacitor-community/file-opener @capacitor/local-notifications
+          npm install @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/assets@^3.0.0 @capacitor/app@^7.0.0 @capacitor/filesystem@^7.0.0 @capacitor-community/file-opener@^7.0.0 @capacitor/local-notifications@^7.0.0
           npx cap init "Visitação Memorial" "br.org.memorial.visitacao" --web-dir=www
           npx cap add android
           npx capacitor-assets generate --android
