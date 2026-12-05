@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "site": "memorial-e67bc",
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "docs/**"
+    ]
+  }
+}

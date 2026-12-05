@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Memorial às Vítimas do Holocausto — Controle Semanal</title>
+
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Visitação Memorial" />
+  <meta name="description" content="Controle semanal de visitação (Quinta a Domingo) do Memorial às Vítimas do Holocausto." />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: { slate: { 850: '#172033', 925: '#0b1120' } }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0b1120; color: #f8fafc; -webkit-tap-highlight-color: transparent; }
+    input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+    input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: 0.7; cursor: pointer; }
+    @keyframes slideUp { from { transform: translate(-50%, 24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    .toast-enter { animation: slideUp 0.25s ease-out forwards; }
+    @keyframes fadeDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+    .panel-enter { animation: fadeDown 0.18s ease-out forwards; }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; padding: 0 !important; }
+      body > *:not(#printReportContainer) { display: none !important; }
+      #printReportContainer { display: block !important; position: static !important; width: 100% !important; background: #ffffff !important; color: #0f172a !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-925 text-slate-100 pb-24 selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- Cabeçalho Institucional Fixo -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-lg">
+    <div class="max-w-2xl lg:max-w-7xl mx-auto px-4 lg:px-8 py-3.5 flex items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-6 h-6 rounded-md bg-[#facc15] border border-amber-300/60 shadow-sm flex items-center justify-center shrink-0 p-1" aria-label="Logo Memorial">
+          <svg class="h-3.5 w-auto object-contain" viewBox="0 0 60 120" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="60" height="72" fill="#27272a" />
+            <polygon points="60,78 60,120 0,120" fill="#27272a" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-white tracking-tight truncate">Memorial às Vítimas do Holocausto</h1>
+          <div class="flex items-center gap-1.5 text-xs text-slate-400 truncate">
+            <span id="headerUserBadge" class="inline-flex items-center gap-1 font-semibold text-amber-300">Conectando...</span>
+            <span>•</span>
+            <span id="syncModeIndicator" class="inline-flex items-center gap-1.5 text-[11px] text-slate-400 truncate">
+              <span id="syncStatusDot" class="hidden w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+              <span id="syncModeText">Modo Local</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div class="text-right bg-slate-850/90 border border-slate-700/80 rounded-xl px-2.5 py-1.5 shadow-inner">
+          <div id="liveClockTime" class="text-xs sm:text-sm font-extrabold font-mono text-amber-400 tracking-wider leading-tight">--:--:--</div>
+          <div id="liveClockDate" class="text-[10px] sm:text-[11px] text-slate-400 capitalize leading-tight">Carregando data...</div>
+        </div>
+        <button id="btnLogout" type="button" title="Sair da conta"
+          class="hidden p-2.5 rounded-xl bg-slate-800 hover:bg-rose-500/20 active:scale-95 text-slate-300 hover:text-rose-300 border border-slate-700/80 transition shrink-0">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mainNavTabs" class="hidden max-w-2xl lg:max-w-7xl mx-auto px-4 lg:px-8 pb-2.5 flex gap-2">
+      <button id="tabCurrent" type="button" class="flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 bg-amber-500 text-slate-950 shadow-sm">
+        <span>Semana Atual</span>
+      </button>
+      <button id="tabHistory" type="button" class="flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60">
+        <span>Histórico (<span id="historyCountBadge">0</span>)</span>
+      </button>
+      <button id="tabTeam" type="button" class="hidden flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 bg-slate-800/80 text-amber-300 hover:bg-slate-800 border border-amber-500/40">
+        <span>Admin (<span id="teamCountBadge">0/11</span>)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- TELA DE AUTENTICAÇÃO -->
+  <section id="authView" class="max-w-md mx-auto px-4 pt-8 space-y-5">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5">
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs font-semibold">
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="authSlotsLabel">0 de 11 contas criadas</span>
+        </div>
+        <h2 class="text-lg sm:text-xl font-extrabold text-white pt-1">Acesso ao Memorial</h2>
+        <p class="text-xs sm:text-sm text-slate-400">Entre com seu e-mail cadastrado</p>
+      </div>
+
+      <div id="authSubTabs" class="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
+        <button id="btnShowLoginTab" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 transition">Entrar</button>
+        <button id="btnShowRegisterTab" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition">
+          Criar Conta (<span id="remainingSlotsTabBadge">11</span>)
+        </button>
+      </div>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label for="loginEmail" class="block text-xs font-semibold text-slate-300 mb-1">E-mail</label>
+          <input type="email" id="loginEmail" required autocomplete="email" placeholder="seu.email@exemplo.com"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none transition" />
+        </div>
+        <div>
+          <label for="loginCredential" class="block text-xs font-semibold text-slate-300 mb-1">Senha</label>
+          <input type="password" id="loginCredential" required autocomplete="current-password" placeholder="Digite sua senha"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none transition" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-bold text-sm transition shadow-lg">Entrar</button>
+      </form>
+
+      <form id="registerForm" class="hidden space-y-3.5">
+        <div id="registerRoleHint" class="text-xs bg-sky-500/10 border border-sky-500/25 text-sky-200 rounded-xl p-2.5"></div>
+        <div>
+          <label for="regName" class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo</label>
+          <input type="text" id="regName" required placeholder="Ex.: Leonardo Pedrosa" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+        </div>
+        <div>
+          <label for="regRoleTitle" class="block text-xs font-semibold text-slate-300 mb-1">Função / Setor</label>
+          <input type="text" id="regRoleTitle" required placeholder="Ex.: Administração / Educativo / Orientador" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+        </div>
+        <div>
+          <label for="regEmail" class="block text-xs font-semibold text-slate-300 mb-1">E-mail</label>
+          <input type="email" id="regEmail" required autocomplete="email" placeholder="seu.email@exemplo.com" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+        </div>
+        <div>
+          <label for="regPassword" class="block text-xs font-semibold text-slate-300 mb-1">Senha (mín. 6 caracteres)</label>
+          <input type="password" id="regPassword" minlength="6" required placeholder="Crie uma senha" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm transition shadow-lg">Concluir Cadastro</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- CONTEÚDO PRINCIPAL -->
+  <main id="appMainContent" class="hidden max-w-2xl lg:max-w-7xl mx-auto px-4 lg:px-8 pt-5 lg:pt-6 space-y-5 lg:space-y-6">
+
+    <div id="dailyClosureBanner" class="hidden bg-amber-500/15 border border-amber-500/50 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-amber-100 shadow-lg panel-enter" role="alert">
+      <div class="flex items-start sm:items-center gap-2.5">
+        <span class="w-2.5 h-2.5 mt-1 sm:mt-0 rounded-full bg-amber-400 animate-ping shrink-0"></span>
+        <div>
+          <strong class="text-amber-300 block sm:inline">Pendência de Conclusão do Dia:</strong>
+          <span id="dailyClosureBannerText" class="text-slate-200">Existe uma pendência de conclusão do dia aguardando confirmação.</span>
+        </div>
+      </div>
+      <button id="btnConfirmDailyClosure" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shrink-0 transition shadow">
+        Concluir Pendência
+      </button>
+    </div>
+
+    <div id="offlinePendingBanner" class="hidden bg-amber-500/15 border border-amber-500/45 rounded-2xl p-3.5 flex items-center justify-between gap-3 text-xs sm:text-sm text-amber-200">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0"></span>
+        <span><strong>Modo Offline Ativo:</strong> alterações salvas no aparelho aguardando conexão.</span>
+      </div>
+      <button id="btnForceSyncOffline" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs shrink-0 hover:bg-amber-400 transition">Tentar Agora</button>
+    </div>
+
+    <div id="readOnlyBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 flex items-center gap-3 text-xs sm:text-sm text-amber-200">
+      <span>Seu perfil está configurado como <strong>Somente Leitura</strong> pelo Administrador.</span>
+    </div>
+
+    <!-- ABA 1: CHECKLIST DA SEMANA -->
+    <section id="viewCurrent" class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+      <div class="lg:col-span-7 space-y-5">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-md space-y-3.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <label for="yearSelectorInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Ano, Mês e Semana Operacional</label>
+              <div class="flex items-center gap-2 flex-wrap">
+                <select id="yearSelectorInput" aria-label="Selecionar Ano" class="bg-slate-850 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold text-amber-300 focus:outline-none focus:border-amber-400 transition disabled:opacity-50"></select>
+                <select id="monthSelectorInput" aria-label="Selecionar Mês" class="bg-slate-850 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-amber-400 transition disabled:opacity-50"></select>
+                <span id="periodLabel" class="text-xs sm:text-sm font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/25 px-3 py-2 rounded-xl"></span>
+              </div>
+            </div>
+            <button id="btnNextWeek" type="button" class="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 active:scale-95 text-sky-300 border border-sky-500/30 text-xs font-semibold transition flex items-center justify-center gap-1.5 disabled:opacity-40 shrink-0">
+              <span>Próxima Semana</span>
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Selecione a semana do mês:</span>
+              <span id="lastSundayWeekHint" class="text-amber-300/90 font-medium"></span>
+            </div>
+            <div id="monthWeekButtonsContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          </div>
+
+          <div class="pt-1">
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+              <span>Progresso do preenchimento</span>
+              <span id="progressText" class="font-semibold text-slate-200">0 de 4 dias concluídos</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="progressBar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Dias Esporádicos Admin -->
+          <details id="adminSporadicMenu" class="hidden pt-2 border-t border-slate-800/80 group">
+            <summary class="list-none cursor-pointer flex items-center justify-between text-xs font-semibold text-slate-400 hover:text-amber-300 transition select-none">
+              <span>Visitas Esporádicas (Seg / Ter / Qua) — Admin</span>
+              <span class="text-[11px] text-slate-500 group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+            <div class="mt-3 p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+              <p class="text-[11px] text-slate-400">Ative apenas os dias extraordinários desta semana.</p>
+              <div class="grid grid-cols-3 gap-2 pt-1">
+                <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer text-xs font-semibold text-slate-200">
+                  <input type="checkbox" id="chkSporadicMon" data-sporadic-key="mon" class="accent-amber-500 rounded" /><span>Segunda</span>
+                </label>
+                <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer text-xs font-semibold text-slate-200">
+                  <input type="checkbox" id="chkSporadicTue" data-sporadic-key="tue" class="accent-amber-500 rounded" /><span>Terça</span>
+                </label>
+                <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer text-xs font-semibold text-slate-200">
+                  <input type="checkbox" id="chkSporadicWed" data-sporadic-key="wed" class="accent-amber-500 rounded" /><span>Quarta</span>
+                </label>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="daysContainer" class="space-y-3.5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4"></div>
+      </div>
+
+      <!-- Coluna Direita Sticky -->
+      <div class="lg:col-span-5 space-y-5 lg:sticky lg:top-28">
+        <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-850 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Consolidado da Semana</p>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span id="totalVisitorsDisplay" class="text-4xl sm:text-5xl font-extrabold text-white tracking-tight">0</span>
+                <span class="text-sm font-medium text-slate-400">visitantes</span>
+              </div>
+            </div>
+            <div id="peakDayBadge" class="hidden text-right bg-amber-500/10 border border-amber-500/25 rounded-xl px-3.5 py-2.5">
+              <span class="block text-[11px] font-semibold uppercase tracking-wider text-amber-400">Maior fluxo</span>
+              <span id="peakDayText" class="text-xs sm:text-sm font-bold text-slate-100">—</span>
+            </div>
+          </div>
+
+          <div id="observationsSummaryBox" class="hidden bg-slate-950/60 border border-slate-800/90 rounded-xl p-3.5 space-y-1.5">
+            <div class="text-xs font-semibold text-amber-400">Observações / Justificativas do Período:</div>
+            <ul id="observationsSummaryList" class="text-xs sm:text-sm text-slate-300 space-y-1 pl-5 list-disc"></ul>
+          </div>
+
+          <div class="pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-400">
+            <span id="lastAuditInfo">Nenhuma alteração registrada nesta semana</span>
+          </div>
+        </div>
+
+        <!-- Card WhatsApp Diretoria -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <h2 class="text-sm sm:text-base font-bold text-white">Mensagem WhatsApp Diretoria</h2>
+            </div>
+
+            <!-- Seletor Versão Completa / Versão Reduzida -->
+            <div class="grid grid-cols-2 gap-1 p-0.5 bg-slate-950 border border-slate-800 rounded-xl text-[11px]">
+              <button type="button" id="btnWaModeFull" data-wa-mode="full"
+                class="px-2.5 py-1 rounded-lg font-bold bg-emerald-500 text-slate-950 transition">
+                Completa
+              </button>
+             <button type="button" id="btnWaModeSummary" data-wa-mode="summary"
+  class="px-2.5 py-1 rounded-lg font-semibold text-slate-400 hover:text-white transition">
+  Reduzida
+</button>
+            </div>
+          </div>
+
+          <div id="lastSundayMonthlyBox" class="hidden bg-amber-500/10 border border-amber-500/35 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-xs text-amber-200">
+              <strong class="block text-amber-300 text-sm">Último Domingo do Mês</strong>
+              <span>Gere o relatório consolidado somando todas as semanas deste mês.</span>
+            </div>
+            <button id="btnLastSundayMonthlyReport" type="button" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0 shadow">
+              Gerar Relatório do Mês
+            </button>
+          </div>
+
+          <div class="bg-[#0b141a] border border-emerald-900/40 rounded-2xl p-4">
+            <div class="bg-[#005c4b]/30 border border-emerald-700/30 rounded-xl p-3.5 text-xs sm:text-sm text-slate-100 whitespace-pre-line leading-relaxed select-all" id="whatsappPreview"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="btnCopyMessage" type="button" class="w-full py-3.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-750 active:scale-[0.98] text-white font-semibold text-sm border border-slate-700 transition flex items-center justify-center gap-2 shadow">
+              <span id="copyBtnText">Copiar Mensagem</span>
+            </button>
+            <a id="btnSendWhatsApp" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg">
+              <span>Enviar no WhatsApp</span>
+            </a>
+          </div>
+
+          <label class="flex items-center gap-3 p-3.5 rounded-xl bg-slate-850/90 border border-slate-800 cursor-pointer hover:border-slate-700 transition select-none">
+            <input type="checkbox" id="chkReportSent" class="w-5 h-5 rounded-md accent-emerald-500 cursor-pointer shrink-0 disabled:opacity-40" />
+            <div class="flex-1">
+              <span class="text-sm font-semibold text-slate-100 block">Relatório enviado para a Diretoria</span>
+              <span class="text-xs text-slate-400">Marque após concluir o envio semanal</span>
+            </div>
+            <span id="sentBadge" class="hidden text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Enviado</span>
+          </label>
+
+          <div id="sundayReminderBox" class="hidden pt-2 border-t border-slate-800/80 flex items-center justify-between gap-3">
+            <div class="text-xs text-slate-400">
+              <span class="font-semibold text-slate-200 block">Lembrete de Fechamento (Domingos às 17h)</span>
+              <span id="sundayReminderStatus">Alerta local no celular se o envio estiver pendente</span>
+            </div>
+            <button id="btnToggleSundayReminder" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-bold shrink-0">Ativar Alerta</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: DASHBOARD & HISTÓRICO -->
+    <section id="viewHistory" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">Dashboard Consolidado (<span id="dashYearLabel">2026</span>)</h2>
+            <p class="text-xs text-slate-400">Indicadores acumulados e evolução semanal</p>
+          </div>
+          <select id="dashYearSelect" class="bg-slate-850 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-300 focus:outline-none"></select>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <div class="lg:col-span-4 grid grid-cols-3 lg:grid-cols-1 gap-2.5">
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <span class="block text-[10px] font-semibold uppercase text-slate-400">Total no Ano</span>
+              <span id="kpiYearTotal" class="text-lg sm:text-2xl font-extrabold text-white mt-0.5 block">0</span>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <span class="block text-[10px] font-semibold uppercase text-slate-400">Média / Semana</span>
+              <span id="kpiWeekAvg" class="text-lg sm:text-2xl font-extrabold text-amber-400 mt-0.5 block">0</span>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <span class="block text-[10px] font-semibold uppercase text-slate-400">Recorde Semanal</span>
+              <span id="kpiBestWeek" class="text-lg sm:text-2xl font-extrabold text-emerald-400 mt-0.5 block">0</span>
+            </div>
+          </div>
+          <div class="lg:col-span-8 bg-slate-950/60 border border-slate-800/80 rounded-xl p-3 flex flex-col justify-center">
+            <div class="h-44 sm:h-52 lg:h-64 w-full"><canvas id="visitorsTrendChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="pt-1 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <span class="text-xs font-semibold text-slate-300">Exportar Prestação de Contas:</span>
+          <div class="grid grid-cols-2 sm:flex items-center gap-2">
+            <button id="btnExportExcel" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/35 font-bold text-xs transition">Excel (.xlsx)</button>
+            <button id="btnExportPdf" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-bold text-xs transition">Relatório PDF</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white">Semanas Arquivadas</h2>
+          <p class="text-xs text-slate-400">Registros consolidados das semanas operacionais</p>
+        </div>
+        <button id="btnMonthlyReport" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 font-bold text-xs transition">Relatório WhatsApp do Mês</button>
+      </div>
+
+      <div id="historyListContainer" class="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4 items-start"></div>
+    </section>
+
+    <!-- ABA 3: PAINEL ADMIN -->
+    <section id="viewTeam" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-amber-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white">Painel do Administrador</h2>
+          <p class="text-xs text-slate-400">Gerencie permissões de edição, reset de senha ou vagas</p>
+        </div>
+        <span id="adminSlotsCounter" class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">0 / 11</span>
+      </div>
+      <div id="teamMembersContainer" class="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4 items-start"></div>
+    </section>
+  </main>
+
+  <div id="printReportContainer" class="hidden p-8 bg-white text-slate-900"></div>
+
+  <!-- MODAIS -->
+  <div id="editMemberModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Editar Integrante</h3>
+        <button type="button" data-close-modal="editMemberModal" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+      <form id="editMemberForm" class="space-y-3">
+        <input type="hidden" id="editMemberUid" />
+        <div>
+          <label for="editMemberName" class="block text-xs font-semibold text-slate-300 mb-1">Nome</label>
+          <input type="text" id="editMemberName" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+        </div>
+        <div>
+          <label for="editMemberRoleTitle" class="block text-xs font-semibold text-slate-300 mb-1">Função / Setor</label>
+          <input type="text" id="editMemberRoleTitle" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" data-close-modal="editMemberModal" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="nextWeekModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <h3 class="text-base font-bold text-white">Avançar para a Próxima Semana?</h3>
+      <p class="text-xs sm:text-sm text-slate-400">A semana atual já fica salva no histórico. Ao avançar <strong class="text-slate-200">+7 dias</strong>, a próxima semana será carregada.</p>
+      <div class="flex flex-col gap-2 pt-2">
+        <button id="btnConfirmOnlyNext" type="button" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition">Avançar (+7 dias)</button>
+        <button type="button" data-close-modal="nextWeekModal" class="w-full py-2.5 px-4 rounded-xl text-slate-400 hover:text-white text-xs font-medium">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="apkUpdateModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-base font-bold text-white">Nova Versão Disponível</h3>
+        <span id="apkNewVersionBadge" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950">v1.0.0</span>
+      </div>
+      <p id="apkCurrentVersionText" class="text-xs text-slate-400">Versão instalada: —</p>
+      <div id="apkReleaseNotes" class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 max-h-28 overflow-y-auto whitespace-pre-line"></div>
+      <div id="apkDownloadProgressBox" class="hidden space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span id="apkDownloadStatusText" class="text-amber-300 font-semibold">Baixando...</span>
+          <span id="apkDownloadPercentText" class="font-mono font-bold text-white">0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="apkDownloadProgressBar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all" style="width: 0%;"></div>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2 pt-1">
+        <button id="btnStartApkDownload" type="button" class="flex-1 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">Download e Instalar</button>
+        <button id="btnCloseApkUpdate" type="button" data-close-modal="apkUpdateModal" class="py-3 px-4 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs border border-slate-700">Depois</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-800 border border-slate-600 text-white px-4 py-2.5 rounded-full shadow-2xl text-xs sm:text-sm font-semibold flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toastMessage">Ação concluída</span>
+  </div>
+
+  <textarea id="hiddenCopyArea" class="sr-only" aria-hidden="true"></textarea>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
