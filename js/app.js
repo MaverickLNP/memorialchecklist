@@ -156,15 +156,16 @@ function subscribeToSelectedWeek(thuISO) {
   unsubscribeSelectedWeekListener = onValue(ref(fbDb, `memorial/weeks/${thuISO}`), (snap) => {
     if (hasOfflinePendingChanges()) return;
     if (currentState.thursdayDate !== thuISO) return;
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
     const val = snap.val();
     if (val && val.thursdayDate === thuISO && Array.isArray(val.days)) {
       currentState = val;
       if (!currentState.sporadicDays) currentState.sporadicDays = createDefaultSporadicDays();
       localStorage.setItem(KEYS.CURRENT, JSON.stringify(currentState));
       applyPermissionsUI();
-      const activeEl = document.activeElement;
-      const isTyping = activeEl?.closest('#daysContainer') && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
-      if (!isTyping) renderDays();
+      patchDaysUI();
       updateSummaryAndPreview();
     }
   });
@@ -784,6 +785,54 @@ function buildElaboratedObservationText(tipo, categoria, nome, quantidade, horar
   if (horaClean) detalhes.push(`às ${horaClean}`);
 
   return detalhes.length > 0 ? `${modalLabel}: ${sujeito} (${detalhes.join(', ')})` : `${modalLabel}: ${sujeito}`;
+}
+
+function patchDaysUI() {
+  const container = document.getElementById('daysContainer');
+  const entries = getOrderedWeekEntries();
+  if (!container || container.children.length !== entries.length) {
+    renderDays();
+    return;
+  }
+
+  entries.forEach((entry, idx) => {
+    const card = container.children[idx];
+    if (!card) return;
+    const activeEl = document.activeElement;
+    const isFocusedInsideCard = activeEl && card.contains(activeEl) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
+
+    const count = Number(entry.visitors) || 0;
+    const isDone = Boolean(entry.done);
+    const isSporadic = entry.type === 'sporadic';
+
+    const chkDone = card.querySelector('input[data-action="toggle-done"]');
+    if (chkDone && chkDone.checked !== isDone) chkDone.checked = isDone;
+
+    const visInput = card.querySelector('input[data-action="input-visitors"]');
+    if (visInput && activeEl !== visInput) {
+      const nextVal = count === 0 ? '' : String(count);
+      if (visInput.value !== nextVal) visInput.value = nextVal;
+    }
+
+    const obsInput = card.querySelector('input[data-action="input-obs"]');
+    if (obsInput && activeEl !== obsInput) {
+      const nextObs = entry.obs || '';
+      if (obsInput.value !== nextObs) obsInput.value = nextObs;
+    }
+
+    if (!isFocusedInsideCard) {
+      card.className = `rounded-2xl border p-4 transition-all ${
+        isDone ? 'bg-slate-900/90 border-emerald-500/40' : isSporadic ? 'bg-slate-900 border-amber-500/35' : 'bg-slate-900 border-slate-800'
+      }`;
+      const statusBadge = card.querySelector('span.rounded-full');
+      if (statusBadge && !statusBadge.closest('label')) {
+        statusBadge.textContent = isDone ? 'Concluído' : 'Pendente';
+        statusBadge.className = `text-[11px] font-semibold px-2.5 py-1 rounded-full shrink-0 ${
+          isDone ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
+        }`;
+      }
+    }
+  });
 }
 
 function renderDays() {

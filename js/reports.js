@@ -1,173 +1,254 @@
+// js/reports.js — Módulo de Relatórios, WhatsApp, Dashboard Anual e Exportações (Excel / PDF)
+// Memorial às Vítimas do Holocausto — Botafogo, Rio de Janeiro
+
+const MONTH_NAMES_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+
 let trendChartInstance = null;
 
-function getTimeGreeting() {
+function getTimeBasedGreeting() {
   const hourStr = new Intl.DateTimeFormat('pt-BR', {
     timeZone: 'America/Sao_Paulo',
     hour: '2-digit',
     hour12: false
   }).format(new Date());
-
   const hour = Number(hourStr) % 24;
-  if (hour < 12) return 'Bom dia';
-  if (hour < 18) return 'Boa tarde';
+  if (hour >= 5 && hour < 12) return 'Bom dia';
+  if (hour >= 12 && hour < 18) return 'Boa tarde';
   return 'Boa noite';
 }
 
-export function copyTextToClipboard(text, showToast) {
-  const hiddenArea = document.getElementById('hiddenCopyArea');
-  if (hiddenArea) {
-    hiddenArea.value = text;
-    hiddenArea.classList.remove('sr-only');
-    hiddenArea.select();
-    hiddenArea.setSelectionRange(0, 99999);
-    try {
-      document.execCommand('copy');
-    } catch {
-      navigator.clipboard?.writeText(text);
-    }
-    hiddenArea.classList.add('sr-only');
-  } else {
-    navigator.clipboard?.writeText(text);
-  }
-  if (showToast) showToast('Copiado para a área de transferência!');
+function getBrasilTimestampFormatted() {
+  const now = new Date();
+  const datePart = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  }).format(now);
+  const timePart = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(now);
+  return `${datePart} às ${timePart}`;
 }
 
-export function buildWhatsAppMessage({ entries, period, formatDDMM, mode = 'full' }) {
-  const greeting = getTimeGreeting();
-  const total = entries.reduce((acc, item) => acc + (Number(item.visitors) || 0), 0);
-  const totalLabel = total === 1 ? '1 visitante' : `${total} visitantes`;
+export function copyTextToClipboard(text, showToast) {
+  const payload = String(text || '');
+  if (!payload) return;
 
-  const lines = [
-    `${greeting}, pessoal! Segue o balanço de visitação do Memorial às Vítimas do Holocausto referente ao período de *${period}*:\n`
-  ];
-
-  entries.forEach((entry) => {
-    const count = Number(entry.visitors) || 0;
-    const labelVisitantes = count === 1 ? '1 visitante' : `${count} visitantes`;
-    const dateShort = formatDDMM(entry.dateObj);
-    const extraTag = entry.type === 'sporadic' ? ' _(Visita esporádica)_' : '';
-    lines.push(`• *${entry.dayName} (${dateShort}):* ${labelVisitantes}${extraTag}`);
-  });
-
-  lines.push(`\n*Total do período:* ${totalLabel}`);
-
-  if (mode === 'full') {
-    const notesList = entries
-      .filter((entry) => (entry.obs || '').trim().length > 0)
-      .map((entry) => `• ${entry.dayName} (${formatDDMM(entry.dateObj)}): ${entry.obs.trim()}`);
-
-    if (notesList.length > 0) {
-      lines.push(`\n_Observações:_`);
-      lines.push(...notesList);
+  const fallbackCopy = () => {
+    const area = document.getElementById('hiddenCopyArea');
+    if (!area) return false;
+    area.value = payload;
+    area.classList.remove('sr-only');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    area.focus();
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
     }
+    area.classList.add('sr-only');
+    area.style.position = '';
+    area.style.opacity = '';
+    return ok;
+  };
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(payload)
+      .then(() => {
+        if (typeof showToast === 'function') showToast('Mensagem copiada para a área de transferência!');
+      })
+      .catch(() => {
+        if (fallbackCopy() && typeof showToast === 'function') {
+          showToast('Mensagem copiada para a área de transferência!');
+        }
+      });
+  } else if (fallbackCopy() && typeof showToast === 'function') {
+    showToast('Mensagem copiada para a área de transferência!');
+  }
+}
+
+export function buildWhatsAppMessage({ entries = [], period = '', formatDDMM, mode = 'full' }) {
+  const greeting = getTimeBasedGreeting();
+  const safeEntries = Array.isArray(entries) ? entries : [];
+  const total = safeEntries.reduce((sum, item) => sum + (Number(item.visitors) || 0), 0);
+
+  const notes = safeEntries
+    .map(item => {
+      const obsText = (item.obs || '').trim();
+      if (!obsText) return null;
+      const shortDate = typeof formatDDMM === 'function' && item.dateObj ? formatDDMM(item.dateObj) : (item.dateShort || '');
+      return `• ${item.dayName}${shortDate ? ` (${shortDate})` : ''}: ${obsText}`;
+    })
+    .filter(Boolean);
+
+  if (mode === 'summary') {
+    const lines = [
+      `${greeting}! Segue o resumo de visitação do *Memorial às Vítimas do Holocausto*:`,
+      '',
+      `📅 *Período:* ${period}`,
+      `👥 *Total Consolidado:* *${total} ${total === 1 ? 'visitante' : 'visitantes'}*`
+    ];
+
+    if (notes.length > 0) {
+      lines.push('', '📝 *Observações / Visitas Mediadas e Escolares:*', ...notes);
+    }
+
+    lines.push('', 'Atenciosamente,', 'Administração — Memorial às Vítimas do Holocausto');
+    return lines.join('\n');
   }
 
+  const dailyLines = safeEntries.map(item => {
+    const shortDate = typeof formatDDMM === 'function' && item.dateObj ? formatDDMM(item.dateObj) : (item.dateShort || '');
+    const count = Number(item.visitors) || 0;
+    const tag = item.type === 'sporadic' || item.isSporadic ? ' _(esporádico)_' : '';
+    return `• *${item.dayName} (${shortDate}):* ${count} ${count === 1 ? 'visitante' : 'visitantes'}${tag}`;
+  });
+
+  const lines = [
+    `${greeting}! Segue o balanço semanal de visitação do *Memorial às Vítimas do Holocausto*:`,
+    '',
+    `📅 *Período:* ${period}`,
+    '',
+    '📊 *Detalhamento por dia:*',
+    ...dailyLines,
+    '',
+    `👥 *Total da Semana:* *${total} ${total === 1 ? 'visitante' : 'visitantes'}*`
+  ];
+
+  if (notes.length > 0) {
+    lines.push('', '📝 *Observações / Visitas Mediadas e Escolares:*', ...notes);
+  }
+
+  lines.push('', 'Atenciosamente,', 'Administração — Memorial às Vítimas do Holocausto');
   return lines.join('\n');
 }
 
 export function generateMonthlyReport({ currentState, getWeekDates, formatISO, getAllConsolidatedWeeks, showToast }) {
-  const greeting = getTimeGreeting();
-  const weekDates = getWeekDates(currentState.thursdayDate);
-  const sundayDate = weekDates[3];
-  const year = sundayDate.getFullYear();
-  const month = sundayDate.getMonth() + 1;
-  const targetPrefix = `${year}-${String(month).padStart(2, '0')}`;
+  const weekDates = typeof getWeekDates === 'function' ? getWeekDates(currentState?.thursdayDate) : [];
+  const referenceDate = weekDates[3] || new Date();
+  const targetYear = referenceDate.getFullYear();
+  const targetMonth = referenceDate.getMonth(); // 0-11
+  const monthPrefix = `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}`;
+  const monthLabel = `${MONTH_NAMES_PT[targetMonth]} de ${targetYear}`;
 
-  const monthWeeks = getAllConsolidatedWeeks().filter(item => {
-    if (!item.thursdayDate) return false;
-    const itemSundayPrefix = formatISO(getWeekDates(item.thursdayDate)[3]).slice(0, 7);
-    return item.thursdayDate.startsWith(targetPrefix) || itemSundayPrefix === targetPrefix;
+  const allWeeks = typeof getAllConsolidatedWeeks === 'function' ? getAllConsolidatedWeeks() : [];
+
+  // Considera semanas cujo domingo de fechamento (thursdayDate + 3 dias) pertence ao mês selecionado
+  const monthWeeks = allWeeks.filter(w => {
+    if (!w.thursdayDate) return false;
+    const [y, m, d] = w.thursdayDate.split('-').map(Number);
+    const sunDate = new Date(y, m - 1, d + 3, 12, 0, 0);
+    const sunPrefix = `${sunDate.getFullYear()}-${String(sunDate.getMonth() + 1).padStart(2, '0')}`;
+    return sunPrefix === monthPrefix;
   });
 
   if (!monthWeeks.length) {
-    showToast('Nenhuma semana encontrada para este mês.');
+    if (typeof showToast === 'function') {
+      showToast(`Nenhuma semana registrada para ${monthLabel}.`);
+    }
     return;
   }
 
-  const monthName = new Date(year, month - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  const capitalizedMonth = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+  const monthTotal = monthWeeks.reduce((sum, w) => sum + (Number(w.total) || 0), 0);
+  const greeting = getTimeBasedGreeting();
 
-  let grandTotal = 0;
-  const monthObs = [];
-  const lines = [
-    `${greeting}, pessoal! Segue o fechamento mensal do Memorial:\n`,
-    `🏛️ *MEMORIAL ÀS VÍTIMAS DO HOLOCAUSTO*`,
-    `📊 *Relatório Fechado do Mês — ${capitalizedMonth}*\n`,
-    `*Detalhamento por Semana:*`
-  ];
-
-  [...monthWeeks]
-    .sort((a, b) => a.thursdayDate.localeCompare(b.thursdayDate))
-    .forEach(item => {
-      grandTotal += Number(item.total) || 0;
-      lines.push(`• *Semana (${item.periodLabel}):* ${item.total} visitantes`);
-      (item.days || []).forEach(d => {
-        if (d.obs && d.obs.trim()) {
-          monthObs.push(`${d.dayName} (${d.dateShort}): ${d.obs.trim()}`);
-        }
-      });
-    });
-
-  const avgPerWeek = Math.round(grandTotal / monthWeeks.length);
-  lines.push(`\n📈 *Total Geral do Mês:* ${grandTotal} visitantes`);
-  lines.push(`🗓️ *Média Semanal:* ~${avgPerWeek} visitantes`);
-
-  if (monthObs.length) {
-    lines.push(`\n📝 *Observações Registradas:*`);
-    monthObs.forEach(obs => lines.push(`- ${obs}`));
-  }
-
-  const reportText = lines.join('\n');
-  copyTextToClipboard(reportText);
-  showToast(`Relatório de ${capitalizedMonth} copiado!`);
-  window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(reportText)}`, '_blank');
-}
-
-export function renderAnnualDashboard(allWeeks) {
-  const yearSelect = document.getElementById('dashYearSelect');
-  const yearLabel = document.getElementById('dashYearLabel');
-  if (!yearSelect) return;
-
-  const currentYearStr = String(new Date().getFullYear());
-  const yearsSet = new Set(['2026', '2027', '2028', '2029', '2030', currentYearStr]);
-  allWeeks.forEach(w => {
-    if (w.thursdayDate?.length >= 4) yearsSet.add(w.thursdayDate.slice(0, 4));
+  const weekLines = monthWeeks.map((w, idx) => {
+    const wTotal = Number(w.total) || 0;
+    return `• *Semana ${idx + 1} (${w.periodLabel}):* ${wTotal} ${wTotal === 1 ? 'visitante' : 'visitantes'}`;
   });
 
-  const sortedYears = Array.from(yearsSet).sort((a, b) => b.localeCompare(a));
-  const selectedYear = yearSelect.value && yearsSet.has(yearSelect.value)
-    ? yearSelect.value
-    : (yearsSet.has(currentYearStr) ? currentYearStr : sortedYears[0]);
+  const monthlyNotes = [];
+  monthWeeks.forEach(w => {
+    (w.days || []).forEach(d => {
+      const obs = (d.obs || '').trim();
+      if (obs) {
+        monthlyNotes.push(`• ${d.dayName} (${d.dateShort}): ${obs}`);
+      }
+    });
+  });
 
-  yearSelect.innerHTML = sortedYears.map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}</option>`).join('');
-  if (yearLabel) yearLabel.textContent = selectedYear;
+  const lines = [
+    `${greeting}! Segue o fechamento mensal de visitação do *Memorial às Vítimas do Holocausto*:`,
+    '',
+    `🗓️ *Mês de Referência:* ${monthLabel}`,
+    '',
+    '📊 *Consolidado por Semana Operacional:*',
+    ...weekLines,
+    '',
+    `👥 *Total Acumulado no Mês:* *${monthTotal} ${monthTotal === 1 ? 'visitante' : 'visitantes'}*`
+  ];
 
-  const yearWeeks = allWeeks.filter(w => (w.thursdayDate || '').startsWith(selectedYear));
-  const yearTotal = yearWeeks.reduce((acc, w) => acc + (Number(w.total) || 0), 0);
-  const weekAvg = yearWeeks.length ? Math.round(yearTotal / yearWeeks.length) : 0;
+  if (monthlyNotes.length > 0) {
+    lines.push('', '📝 *Destaques, Visitas Escolares e Mediadas do Mês:*', ...monthlyNotes);
+  }
+
+  lines.push('', 'Atenciosamente,', 'Administração — Memorial às Vítimas do Holocausto');
+
+  const reportText = lines.join('\n');
+  copyTextToClipboard(reportText, null);
+  if (typeof showToast === 'function') {
+    showToast(`Relatório de ${monthLabel} (${monthTotal} vis.) copiado!`);
+  }
+}
+
+export function renderAnnualDashboard(allWeeks = []) {
+  const yearSelect = document.getElementById('dashYearSelect');
+  const yearLabel = document.getElementById('dashYearLabel');
+  const kpiYearTotal = document.getElementById('kpiYearTotal');
+  const kpiWeekAvg = document.getElementById('kpiWeekAvg');
+  const kpiBestWeek = document.getElementById('kpiBestWeek');
+  const canvas = document.getElementById('visitorsTrendChart');
+
+  const selectedYear = Number(yearSelect?.value) || new Date().getFullYear();
+  if (yearLabel) yearLabel.textContent = String(selectedYear);
+
+  const yearWeeks = (Array.isArray(allWeeks) ? allWeeks : []).filter(w => {
+    if (!w.thursdayDate) return false;
+    const [y, m, d] = w.thursdayDate.split('-').map(Number);
+    const sunDate = new Date(y, m - 1, d + 3, 12, 0, 0);
+    return sunDate.getFullYear() === selectedYear;
+  });
+
+  const activeWeeks = yearWeeks.filter(w => (Number(w.total) || 0) > 0 || w.reportSent || (w.days || []).some(d => d.done));
+  const yearTotal = yearWeeks.reduce((sum, w) => sum + (Number(w.total) || 0), 0);
+  const weekAvg = activeWeeks.length > 0 ? Math.round(yearTotal / activeWeeks.length) : 0;
   const bestWeek = yearWeeks.reduce((max, w) => Math.max(max, Number(w.total) || 0), 0);
 
-  document.getElementById('kpiYearTotal').textContent = yearTotal.toLocaleString('pt-BR');
-  document.getElementById('kpiWeekAvg').textContent = weekAvg.toLocaleString('pt-BR');
-  document.getElementById('kpiBestWeek').textContent = bestWeek.toLocaleString('pt-BR');
+  if (kpiYearTotal) kpiYearTotal.textContent = yearTotal.toLocaleString('pt-BR');
+  if (kpiWeekAvg) kpiWeekAvg.textContent = weekAvg.toLocaleString('pt-BR');
+  if (kpiBestWeek) kpiBestWeek.textContent = bestWeek.toLocaleString('pt-BR');
 
-  const chartWeeks = yearWeeks.slice(-10);
-  const labels = chartWeeks.map(w => (w.periodLabel || '').replace(/\/\d{4}$/, ''));
-  const values = chartWeeks.map(w => Number(w.total) || 0);
+  if (!canvas || typeof window.Chart === 'undefined') return;
 
-  const canvas = document.getElementById('visitorsTrendChart');
-  if (!canvas || typeof Chart === 'undefined') return;
-  if (trendChartInstance) trendChartInstance.destroy();
+  const recentWeeks = yearWeeks.slice(-12);
+  const labels = recentWeeks.map(w => (w.periodLabel || w.thursdayDate).replace(/\/\d{4}$/, ''));
+  const values = recentWeeks.map(w => Number(w.total) || 0);
 
-  trendChartInstance = new Chart(canvas.getContext('2d'), {
+  if (trendChartInstance) {
+    trendChartInstance.destroy();
+    trendChartInstance = null;
+  }
+
+  const ctx = canvas.getContext('2d');
+  trendChartInstance = new window.Chart(ctx, {
     type: 'bar',
     data: {
       labels: labels.length ? labels : ['Sem dados'],
       datasets: [{
-        label: 'Visitantes',
+        label: 'Visitantes na Semana',
         data: values.length ? values : [0],
         backgroundColor: 'rgba(245, 158, 11, 0.78)',
-        borderColor: '#fbbf24',
+        borderColor: 'rgba(251, 191, 36, 1)',
         borderWidth: 1.5,
         borderRadius: 6,
         maxBarThickness: 34
@@ -180,131 +261,241 @@ export function renderAnnualDashboard(allWeeks) {
         legend: { display: false },
         tooltip: {
           backgroundColor: '#0f172a',
-          titleColor: '#fbbf24',
-          bodyColor: '#f8fafc',
+          titleColor: '#f8fafc',
+          bodyColor: '#fbbf24',
           borderColor: '#334155',
           borderWidth: 1,
-          callbacks: { label: (ctx) => ` ${ctx.parsed.y} visitantes` }
+          callbacks: {
+            label: (context) => ` ${Number(context.parsed.y || 0).toLocaleString('pt-BR')} visitantes`
+          }
         }
       },
       scales: {
-        x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10, weight: '600' } } },
-        y: { beginAtZero: true, grid: { color: 'rgba(51, 65, 85, 0.4)' }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+        x: {
+          ticks: { color: '#94a3b8', font: { size: 10, weight: '600' } },
+          grid: { display: false }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#94a3b8', font: { size: 10 } },
+          grid: { color: 'rgba(51, 65, 85, 0.45)' }
+        }
       }
     }
   });
 }
 
-export function exportOfficialExcel(allWeeks, showToast) {
-  if (typeof XLSX === 'undefined') {
-    showToast('Biblioteca Excel ainda carregando.');
-    return;
-  }
-  const selectedYear = document.getElementById('dashYearSelect')?.value || String(new Date().getFullYear());
-  const yearWeeks = allWeeks.filter(w => (w.thursdayDate || '').startsWith(selectedYear));
-
-  if (!yearWeeks.length) {
-    showToast('Nenhum registro encontrado para exportar.');
+export function exportOfficialExcel(allWeeks = [], showToast) {
+  if (typeof window.XLSX === 'undefined') {
+    if (typeof showToast === 'function') showToast('Biblioteca Excel (XLSX) indisponível offline.');
     return;
   }
 
-  const rows = [];
-  yearWeeks.forEach(w => {
+  const selectedYear = Number(document.getElementById('dashYearSelect')?.value) || new Date().getFullYear();
+  const filteredWeeks = (Array.isArray(allWeeks) ? allWeeks : []).filter(w => {
+    if (!w.thursdayDate) return false;
+    const [y, m, d] = w.thursdayDate.split('-').map(Number);
+    const sunDate = new Date(y, m - 1, d + 3, 12, 0, 0);
+    return sunDate.getFullYear() === selectedYear;
+  });
+
+  if (!filteredWeeks.length) {
+    if (typeof showToast === 'function') showToast(`Sem registros para exportar em ${selectedYear}.`);
+    return;
+  }
+
+  const summaryRows = filteredWeeks.map((w, index) => {
+    const days = w.days || [];
+    const getDayVis = (dayName) => {
+      const found = days.find(d => d.dayName === dayName);
+      return found ? (Number(found.visitors) || 0) : 0;
+    };
+    const sporadicTotal = days
+      .filter(d => d.isSporadic)
+      .reduce((sum, d) => sum + (Number(d.visitors) || 0), 0);
+
+    const obsJoined = days
+      .filter(d => (d.obs || '').trim())
+      .map(d => `${d.dayName} (${d.dateShort}): ${d.obs.trim()}`)
+      .join(' | ');
+
+    return {
+      'Semana Nº': index + 1,
+      'Período Operacional': w.periodLabel || w.thursdayDate,
+      'Esporádicos (Seg-Qua)': sporadicTotal,
+      'Quinta-feira': getDayVis('Quinta-feira'),
+      'Sexta-feira': getDayVis('Sexta-feira'),
+      'Sábado': getDayVis('Sábado'),
+      'Domingo': getDayVis('Domingo'),
+      'Total da Semana': Number(w.total) || 0,
+      'Relatório Enviado': w.reportSent ? 'Sim' : 'Pendente',
+      'Observações / Visitas Mediadas e Escolares': obsJoined || '—'
+    };
+  });
+
+  const grandTotal = summaryRows.reduce((sum, r) => sum + r['Total da Semana'], 0);
+  summaryRows.push({
+    'Semana Nº': '',
+    'Período Operacional': `TOTAL CONSOLIDADO (${selectedYear})`,
+    'Esporádicos (Seg-Qua)': summaryRows.reduce((s, r) => s + (Number(r['Esporádicos (Seg-Qua)']) || 0), 0),
+    'Quinta-feira': summaryRows.reduce((s, r) => s + (Number(r['Quinta-feira']) || 0), 0),
+    'Sexta-feira': summaryRows.reduce((s, r) => s + (Number(r['Sexta-feira']) || 0), 0),
+    'Sábado': summaryRows.reduce((s, r) => s + (Number(r['Sábado']) || 0), 0),
+    'Domingo': summaryRows.reduce((s, r) => s + (Number(r['Domingo']) || 0), 0),
+    'Total da Semana': grandTotal,
+    'Relatório Enviado': '',
+    'Observações / Visitas Mediadas e Escolares': ''
+  });
+
+  const dailyDetailRows = [];
+  filteredWeeks.forEach(w => {
     (w.days || []).forEach(d => {
-      rows.push({
-        'Período Semanal': w.periodLabel,
-        'Dia da Semana': d.dayName,
-        'Data': `${d.dateShort}/${selectedYear}`,
+      dailyDetailRows.push({
+        'Período': w.periodLabel || w.thursdayDate,
+        'Data': d.dateShort || '',
+        'Dia da Semana': d.dayName || '',
+        'Tipo': d.isSporadic ? 'Esporádico' : 'Regular',
         'Visitantes': Number(d.visitors) || 0,
-        'Tipo': d.isSporadic ? 'Esporádico' : 'Grade Regular',
-        'Observação': d.obs || '',
-        'Relatório Enviado': w.reportSent ? 'Sim' : 'Pendente'
+        'Concluído': d.done ? 'Sim' : 'Não',
+        'Observação': (d.obs || '').trim()
       });
     });
   });
 
-  const summaryRows = yearWeeks.map(w => ({
-    'Período Semanal': w.periodLabel,
-    'Total de Visitantes': Number(w.total) || 0,
-    'Status Diretoria': w.reportSent ? 'Enviado' : 'Pendente',
-    'Registro': w.savedAt || ''
-  }));
+  const wb = window.XLSX.utils.book_new();
+  const wsSummary = window.XLSX.utils.json_to_sheet(summaryRows);
+  wsSummary['!cols'] = [
+    { wch: 11 }, { wch: 24 }, { wch: 20 }, { wch: 14 },
+    { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 18 },
+    { wch: 18 }, { wch: 52 }
+  ];
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Resumo Semanal');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Detalhamento Diário');
-  XLSX.writeFile(wb, `Memorial_Visitacao_${selectedYear}.xlsx`);
-  showToast(`Planilha Memorial_Visitacao_${selectedYear}.xlsx baixada!`);
+  const wsDaily = window.XLSX.utils.json_to_sheet(dailyDetailRows);
+  wsDaily['!cols'] = [
+    { wch: 22 }, { wch: 10 }, { wch: 16 }, { wch: 14 },
+    { wch: 12 }, { wch: 12 }, { wch: 52 }
+  ];
+
+  window.XLSX.utils.book_append_sheet(wb, wsSummary, `Consolidado_${selectedYear}`);
+  window.XLSX.utils.book_append_sheet(wb, wsDaily, `Diario_${selectedYear}`);
+  window.XLSX.writeFile(wb, `Visitacao_Memorial_Holocausto_${selectedYear}.xlsx`);
+
+  if (typeof showToast === 'function') {
+    showToast(`Planilha Excel (${selectedYear}) exportada com sucesso!`);
+  }
 }
 
-export function exportOfficialPdf({ allWeeks, currentUserProfile, formatDDMMYYYY, escapeHtml, showToast }) {
-  const selectedYear = document.getElementById('dashYearSelect')?.value || String(new Date().getFullYear());
-  const yearWeeks = allWeeks.filter(w => (w.thursdayDate || '').startsWith(selectedYear));
+export function exportOfficialPdf({ allWeeks = [], currentUserProfile, formatDDMMYYYY, escapeHtml, showToast }) {
+  const container = document.getElementById('printReportContainer');
+  if (!container) return;
 
-  if (!yearWeeks.length) {
-    showToast('Nenhum registro encontrado para gerar PDF.');
+  const esc = typeof escapeHtml === 'function'
+    ? escapeHtml
+    : (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const selectedYear = Number(document.getElementById('dashYearSelect')?.value) || new Date().getFullYear();
+  const filteredWeeks = (Array.isArray(allWeeks) ? allWeeks : []).filter(w => {
+    if (!w.thursdayDate) return false;
+    const [y, m, d] = w.thursdayDate.split('-').map(Number);
+    const sunDate = new Date(y, m - 1, d + 3, 12, 0, 0);
+    return sunDate.getFullYear() === selectedYear;
+  });
+
+  if (!filteredWeeks.length) {
+    if (typeof showToast === 'function') showToast(`Sem registros para gerar PDF de ${selectedYear}.`);
     return;
   }
 
-  const totalYear = yearWeeks.reduce((acc, w) => acc + (Number(w.total) || 0), 0);
-  const avgWeek = Math.round(totalYear / yearWeeks.length);
-  const printContainer = document.getElementById('printReportContainer');
+  const totalYear = filteredWeeks.reduce((sum, w) => sum + (Number(w.total) || 0), 0);
+  const generatedAt = getBrasilTimestampFormatted();
+  const emitterName = esc(currentUserProfile?.name || 'Administração');
+  const emitterRole = esc(currentUserProfile?.roleTitle || 'Memorial às Vítimas do Holocausto');
 
-  const weeksTableRows = yearWeeks.map(w => {
-    const obsSummary = (w.days || [])
-      .filter(d => d.obs && d.obs.trim())
-      .map(d => `${d.dayName.split('-')[0]} (${d.dateShort}): ${escapeHtml(d.obs)}`)
-      .join(' | ');
+  const rowsHtml = filteredWeeks.map((w, idx) => {
+    const daysSummary = (w.days || [])
+      .map(d => `${esc(d.dayName.slice(0, 3))} (${esc(d.dateShort)}): <strong>${Number(d.visitors) || 0}</strong>`)
+      .join(' &nbsp;|&nbsp; ');
+
+    const obsList = (w.days || [])
+      .filter(d => (d.obs || '').trim())
+      .map(d => `<div>• <strong>${esc(d.dayName)} (${esc(d.dateShort)}):</strong> ${esc(d.obs.trim())}</div>`)
+      .join('');
 
     return `
-      <tr style="border-bottom: 1px solid #cbd5e1;">
-        <td style="padding: 8px; font-weight: 600;">${escapeHtml(w.periodLabel)}</td>
-        <td style="padding: 8px; text-align: center; font-weight: 700;">${w.total}</td>
-        <td style="padding: 8px; font-size: 11px; color: #334155;">${obsSummary || '—'}</td>
-        <td style="padding: 8px; text-align: center; font-size: 11px;">${w.reportSent ? 'Enviado' : 'Pendente'}</td>
+      <tr style="border-bottom: 1px solid #cbd5e1; page-break-inside: avoid;">
+        <td style="padding: 8px; font-weight: 700; text-align: center; color: #0f172a;">${idx + 1}</td>
+        <td style="padding: 8px; font-weight: 600; color: #0f172a; white-space: nowrap;">${esc(w.periodLabel)}</td>
+        <td style="padding: 8px; font-size: 11px; color: #334155;">
+          <div>${daysSummary}</div>
+          ${obsList ? `<div style="margin-top: 4px; color: #475569; font-size: 10.5px;">${obsList}</div>` : ''}
+        </td>
+        <td style="padding: 8px; font-weight: 800; text-align: right; color: #0f172a; white-space: nowrap;">
+          ${(Number(w.total) || 0).toLocaleString('pt-BR')}
+        </td>
       </tr>
     `;
   }).join('');
 
-  printContainer.innerHTML = `
-    <div style="font-family: Inter, Arial, sans-serif; color: #0f172a; max-width: 800px; margin: 0 auto;">
-      <div style="border-bottom: 3px solid #facc15; padding-bottom: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+  container.innerHTML = `
+    <div style="font-family: 'Inter', Arial, sans-serif; color: #0f172a; max-width: 820px; margin: 0 auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px;">
         <div>
-          <h1 style="font-size: 18px; font-weight: 800; margin: 0;">MEMORIAL ÀS VÍTIMAS DO HOLOCAUSTO</h1>
-          <p style="font-size: 12px; color: #475569; margin: 4px 0 0 0;">Relatório Consolidado de Visitação — Exercício ${selectedYear}</p>
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #475569;">
+            Associação Cultural Memorial Holocausto — Botafogo, Rio de Janeiro
+          </div>
+          <h1 style="font-size: 20px; font-weight: 800; margin: 4px 0 2px 0; color: #0f172a;">
+            Memorial às Vítimas do Holocausto
+          </h1>
+          <div style="font-size: 13px; font-weight: 600; color: #334155;">
+            Relatório Oficial de Visitação Consolidada — Exercício ${selectedYear}
+          </div>
         </div>
-        <div style="text-align: right; font-size: 11px; color: #475569;">
-          <div>Emitido em: ${formatDDMMYYYY(new Date())}</div>
-          <div>Responsável: ${escapeHtml(currentUserProfile?.name || 'Administração')}</div>
-        </div>
-      </div>
-      <div style="display: flex; gap: 16px; margin-bottom: 20px;">
-        <div style="flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;">
-          <div style="font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700;">Total Acumulado (${selectedYear})</div>
-          <div style="font-size: 22px; font-weight: 800; margin-top: 4px;">${totalYear.toLocaleString('pt-BR')} visitantes</div>
-        </div>
-        <div style="flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;">
-          <div style="font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700;">Semanas Registradas</div>
-          <div style="font-size: 22px; font-weight: 800; margin-top: 4px;">${yearWeeks.length} semanas</div>
-        </div>
-        <div style="flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;">
-          <div style="font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700;">Média por Semana</div>
-          <div style="font-size: 22px; font-weight: 800; margin-top: 4px;">~${avgWeek.toLocaleString('pt-BR')} vis.</div>
+        <div style="text-align: right; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px;">
+          <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #475569;">Total Acumulado (${selectedYear})</div>
+          <div style="font-size: 22px; font-weight: 800; color: #0f172a;">${totalYear.toLocaleString('pt-BR')}</div>
+          <div style="font-size: 10px; color: #64748b;">${filteredWeeks.length} semanas registradas</div>
         </div>
       </div>
-      <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+
+      <table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 24px;">
         <thead>
-          <tr style="background: #f1f5f9; border-bottom: 2px solid #94a3b8; text-align: left;">
-            <th style="padding: 8px;">Período</th>
-            <th style="padding: 8px; text-align: center;">Visitantes</th>
-            <th style="padding: 8px;">Observações / Ocorrências</th>
-            <th style="padding: 8px; text-align: center;">Status</th>
+          <tr style="background: #0f172a; color: #ffffff; text-align: left;">
+            <th style="padding: 8px; width: 42px; text-align: center;">Sem.</th>
+            <th style="padding: 8px; width: 145px;">Período</th>
+            <th style="padding: 8px;">Detalhamento Diário e Observações</th>
+            <th style="padding: 8px; width: 85px; text-align: right;">Total</th>
           </tr>
         </thead>
-        <tbody>${weeksTableRows}</tbody>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+        <tfoot>
+          <tr style="background: #f1f5f9; border-top: 2px solid #0f172a;">
+            <td colspan="3" style="padding: 10px 8px; font-weight: 800; text-transform: uppercase;">Total Geral Consolidado (${selectedYear})</td>
+            <td style="padding: 10px 8px; font-weight: 800; font-size: 14px; text-align: right;">${totalYear.toLocaleString('pt-BR')}</td>
+          </tr>
+        </tfoot>
       </table>
+
+      <div style="margin-top: 42px; padding-top: 16px; border-top: 1px dashed #94a3b8; display: flex; justify-content: space-between; align-items: flex-end; page-break-inside: avoid;">
+        <div style="font-size: 11px; color: #475569;">
+          Emitido eletronicamente via Sistema de Visitação em ${generatedAt} (Horário de Brasília).
+        </div>
+        <div style="text-align: center; min-width: 240px;">
+          <div style="border-top: 1px solid #0f172a; padding-top: 6px; font-size: 12px; font-weight: 700;">
+            ${emitterName}
+          </div>
+          <div style="font-size: 11px; color: #475569;">${emitterRole}</div>
+        </div>
+      </div>
     </div>
   `;
 
-  window.print();
+  if (typeof showToast === 'function') {
+    showToast('Abrindo visualização para salvar em PDF...');
+  }
+
+  setTimeout(() => {
+    window.print();
+  }, 150);
 }
