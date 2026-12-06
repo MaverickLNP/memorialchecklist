@@ -2,7 +2,7 @@
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Memorial às Vítimas do Holocausto — Controle Semanal</title>
 
   <!-- Meta tags para instalação como Web App (PWA) no Android / iOS -->
@@ -94,6 +94,10 @@
         background: #ffffff !important;
         color: #0f172a !important;
       }
+    }
+
+    header.sticky {
+      padding-top: max(env(safe-area-inset-top, 0px), 24px);
     }
   </style>
 </head>
@@ -415,14 +419,14 @@
             </h2>
           </div>
           <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 shrink-0" role="group" aria-label="Formato da mensagem">
-            <button id="btnWaModeComplete" type="button"
-              class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition">
-              Completa
-            </button>
-            <button id="btnWaModeShort" type="button"
-              class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
-              Reduzida
-            </button>
+            <button id="btnWaModeFull" data-wa-mode="full" type="button"
+  class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition">
+  Completa
+</button>
+<button id="btnWaModeSummary" data-wa-mode="summary" type="button"
+  class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
+  Reduzida
+</button>
           </div>
         </div>
 
